@@ -75,10 +75,15 @@ function normalizeUserData(value) {
             links: section.links.map(link => {
                 if (!isRecord(link) ||
                     typeof link.name !== "string" || link.name.length > 200 ||
-                    typeof link.url !== "string" || link.url.length > 2048) {
+                    typeof link.url !== "string" || link.url.length > 2048 ||
+                    (link.icon !== undefined &&
+                        (typeof link.icon !== "string" || link.icon.length > 700000 ||
+                            !safeIconURL(link.icon)))) {
                     throw new Error("Configuration contains an invalid link.");
                 }
-                return { name: link.name, url: link.url };
+                return link.icon === undefined
+                    ? { name: link.name, url: link.url }
+                    : { name: link.name, url: link.url, icon: link.icon };
             })
         };
     }
@@ -138,6 +143,22 @@ function safeLinkURL(value) {
     }
 }
 
+function safeIconURL(value) {
+    if (typeof value !== "string" || !value.trim()) return "";
+    if (/^data:image\/(?:png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)) {
+        return value;
+    }
+    try {
+        const url = new URL(value, window.location.href);
+        return url.protocol === "http:" || url.protocol === "https:" ||
+            (url.protocol === "file:" && window.location.protocol === "file:")
+            ? url.href
+            : "";
+    } catch {
+        return "";
+    }
+}
+
 function apply_theme(theme) {
     const root = document.documentElement;
     root.style.setProperty("--background", theme.background);
@@ -151,9 +172,61 @@ function apply_theme(theme) {
 window.updateLink = function(sectionKey, index) {
     const nameVal = document.getElementById(`edit-name-${sectionKey}-${index}`).value;
     const urlVal = document.getElementById(`edit-url-${sectionKey}-${index}`).value;
-    userData[sectionKey].links[index] = { name: nameVal, url: urlVal };
+    const icon = userData[sectionKey].links[index].icon;
+    userData[sectionKey].links[index] = {
+        name: nameVal,
+        url: urlVal,
+        ...(icon ? { icon } : {})
+    };
     localStorage.setItem("naxstart_data", JSON.stringify(userData));
     renderLinks();
+};
+
+window.updateLinkIcon = function(sectionKey, index, event) {
+    const input = event.target;
+    const file = input.files[0];
+    if (!file) return;
+
+    const allowedTypes = [
+        "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
+        "image/x-icon", "image/vnd.microsoft.icon"
+    ];
+    if (!allowedTypes.includes(file.type) || file.size > 512 * 1024) {
+        alert("Choose a PNG, JPEG, GIF, WebP, SVG, or ICO image up to 512 KB.");
+        input.value = "";
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+        if (typeof reader.result !== "string" || !safeIconURL(reader.result)) {
+            alert("Could not use this image file as a link icon.");
+            input.value = "";
+            return;
+        }
+
+        const link = userData[sectionKey].links[index];
+        const previousIcon = link.icon;
+        link.icon = reader.result;
+        try {
+            localStorage.setItem("naxstart_data", JSON.stringify(userData));
+        } catch (error) {
+            if (previousIcon === undefined) delete link.icon;
+            else link.icon = previousIcon;
+            console.error("Unable to save the uploaded link icon.", error);
+            alert("Could not save this icon. Check available browser storage.");
+            input.value = "";
+            return;
+        }
+        input.value = "";
+        renderLinks();
+    };
+    reader.onerror = () => {
+        console.error("Unable to read the uploaded link icon.", reader.error);
+        alert("Could not read the selected image file.");
+        input.value = "";
+    };
+    reader.readAsDataURL(file);
 };
 
 window.addLinkToSection = function(sectionKey) {
@@ -439,12 +512,25 @@ function renderSettings() {
             urlInput.style.flex = "3";
             urlInput.addEventListener("input", () => window.updateLink(key, idx));
 
+            const iconInput = document.createElement("input");
+            iconInput.type = "file";
+            iconInput.accept = "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon,image/vnd.microsoft.icon";
+            iconInput.className = "settings-input file-input";
+            iconInput.setAttribute("aria-label", `Upload icon for ${link.name || "link"}`);
+            iconInput.addEventListener("change", event => window.updateLinkIcon(key, idx, event));
+            const iconButton = document.createElement("button");
+            iconButton.type = "button";
+            iconButton.className = "settings-btn secondary";
+            iconButton.textContent = "ICON";
+            iconButton.title = link.icon ? "Replace link icon" : "Upload link icon";
+            iconButton.addEventListener("click", () => iconInput.click());
+
             const removeLinkButton = document.createElement("button");
             removeLinkButton.type = "button";
             removeLinkButton.className = "settings-remove-btn";
             removeLinkButton.textContent = "×";
             removeLinkButton.addEventListener("click", () => window.removeLinkFromSection(key, idx));
-            row.append(nameInput, urlInput, removeLinkButton);
+            row.append(nameInput, urlInput, iconButton, iconInput, removeLinkButton);
             div.appendChild(row);
         });
         container.appendChild(div);
@@ -476,7 +562,16 @@ function renderLinks() {
 
             const placeholder = document.createElement("span");
             placeholder.className = "link-icon-placeholder";
-            placeholder.textContent = (link.name || "???").substring(0, 3).toUpperCase();
+            const iconSource = safeIconURL(link.icon);
+            if (iconSource) {
+                const icon = document.createElement("img");
+                icon.src = iconSource;
+                icon.alt = "";
+                icon.className = "link-custom-icon";
+                placeholder.appendChild(icon);
+            } else {
+                placeholder.textContent = (link.name || "???").substring(0, 3).toUpperCase();
+            }
             anchor.appendChild(placeholder);
             grid.appendChild(anchor);
         }
