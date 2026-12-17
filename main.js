@@ -52,9 +52,105 @@ const themes = {
     sakuraDark: { name: "Sakura Night", background: "#1d1a21", text: "#ffd6e0", primary: "#ff99c8", contrast: "#2a2431", contrast2: "#16131a" },
     cyberDoll: { name: "Cyber Doll", background: "#23001e", text: "#ff00d4", primary: "#ff00d4", contrast: "#380030", contrast2: "#1a0016" }
 };
-let userData = JSON.parse(localStorage.getItem("naxstart_data")) || defaultData;
-let agendaData = JSON.parse(localStorage.getItem('nax-agenda-data')) || [];
+
+function isRecord(value) {
+    return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeUserData(value) {
+    if (!isRecord(value) || Object.keys(value).length > 100) {
+        throw new Error("Configuration must contain up to 100 sections.");
+    }
+
+    const normalized = Object.create(null);
+    for (const [key, section] of Object.entries(value)) {
+        if (!key || key.length > 100 || !isRecord(section) ||
+            typeof section.title !== "string" || section.title.length > 200 ||
+            !Array.isArray(section.links) || section.links.length > 8) {
+            throw new Error("Configuration contains an invalid section.");
+        }
+
+        normalized[key] = {
+            title: section.title,
+            links: section.links.map(link => {
+                if (!isRecord(link) ||
+                    typeof link.name !== "string" || link.name.length > 200 ||
+                    typeof link.url !== "string" || link.url.length > 2048 ||
+                    typeof link.img !== "string" || link.img.length > 5_000_000) {
+                    throw new Error("Configuration contains an invalid link.");
+                }
+                return { name: link.name, url: link.url, img: link.img };
+            })
+        };
+    }
+    return normalized;
+}
+
+function loadUserData() {
+    const stored = localStorage.getItem("naxstart_data");
+    if (!stored) return defaultData;
+    try {
+        return normalizeUserData(JSON.parse(stored));
+    } catch (error) {
+        console.error("Invalid NaxStart configuration in localStorage; using defaults.", error);
+        return defaultData;
+    }
+}
+
+function loadAgendaData() {
+    const stored = localStorage.getItem("nax-agenda-data");
+    if (!stored) return [];
+    try {
+        const tasks = JSON.parse(stored);
+        if (!Array.isArray(tasks) || tasks.length > 1000) {
+            throw new Error("Agenda data must be an array of up to 1000 tasks.");
+        }
+        return tasks.map(task => {
+            if (!isRecord(task) || !Number.isFinite(task.id) ||
+                typeof task.title !== "string" || task.title.length > 500) {
+                throw new Error("Agenda data contains an invalid task.");
+            }
+            const desc = task.desc === undefined ? "" : task.desc;
+            const date = task.date === undefined ? "" : task.date;
+            if (
+                typeof desc !== "string" || desc.length > 5000 ||
+                typeof date !== "string" || date.length > 40) {
+                throw new Error("Agenda data contains an invalid task.");
+            }
+            return { id: task.id, title: task.title, desc, date };
+        });
+    } catch (error) {
+        console.error("Invalid NaxStart agenda in localStorage; using an empty agenda.", error);
+        return [];
+    }
+}
+
+let userData = loadUserData();
+let agendaData = loadAgendaData();
 let remindersVisible = true;
+
+function safeLinkURL(value) {
+    if (typeof value !== "string" || !value.trim()) return "";
+    try {
+        const url = new URL(value, window.location.href);
+        return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+    } catch {
+        return "";
+    }
+}
+
+function safeImageURL(value) {
+    if (typeof value !== "string" || !value.trim()) return "";
+    const source = value.trim();
+    if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(source)) return source;
+    try {
+        const url = new URL(source, window.location.href);
+        return (url.protocol === "http:" || url.protocol === "https:") &&
+            url.origin === window.location.origin ? url.href : "";
+    } catch {
+        return "";
+    }
+}
 
 function apply_theme(theme) {
     const root = document.documentElement;
@@ -152,13 +248,33 @@ window.exportConfig = function() {
 };
 
 window.importConfig = function(event) {
+    const file = event.target.files[0];
+    if (!file) return;
     const reader = new FileReader();
     reader.onload = (e) => {
-        userData = JSON.parse(e.target.result);
-        localStorage.setItem("naxstart_data", JSON.stringify(userData));
-        location.reload(); 
+        let importedData;
+        try {
+            importedData = normalizeUserData(JSON.parse(e.target.result));
+        } catch (error) {
+            console.error("Unable to import NaxStart configuration.", error);
+            alert("Could not import configuration. Please choose a valid NaxStart JSON file.");
+            return;
+        }
+        try {
+            localStorage.setItem("naxstart_data", JSON.stringify(importedData));
+        } catch (error) {
+            console.error("Unable to save imported NaxStart configuration.", error);
+            alert("Could not save the imported configuration. Check available browser storage.");
+            return;
+        }
+        userData = importedData;
+        location.reload();
     };
-    reader.readAsText(event.target.files[0]);
+    reader.onerror = () => {
+        console.error("Unable to read NaxStart configuration file.", reader.error);
+        alert("Could not read the configuration file.");
+    };
+    reader.readAsText(file);
 };
 
 // --- AGENDA LOGIC (CORRECTED TO MATCH YOUR HTML) ---
@@ -222,31 +338,56 @@ function renderAgenda() {
     const mainArea = document.getElementById('main-reminders-area');
     
     if (sidebarList) {
-        sidebarList.innerHTML = "";
+        sidebarList.replaceChildren();
         agendaData.forEach(task => {
             const item = document.createElement('div');
             item.className = 'task-item';
-            item.innerHTML = `
-                <div style="font-weight:bold; color:var(--primary);">${task.title}</div>
-                <div style="font-size:0.75em; opacity:0.7;">${task.desc}</div>
-                ${task.date ? `<div class="task-date">${task.date}</div>` : ''}
-                <div style="margin-top:8px; display:flex; gap:5px;">
-                    <button onclick="editTask(${task.id})" style="font-size:10px; color:var(--text); background:none; border:1px solid var(--contrast); cursor:pointer; padding:2px 5px;">EDIT</button>
-                    <button onclick="removeTask(${task.id})" style="font-size:10px; color:var(--primary); background:none; border:1px solid var(--primary); cursor:pointer; padding:2px 5px;">DEL</button>
-                </div>`;
+            const title = document.createElement('div');
+            title.style.cssText = "font-weight:bold; color:var(--primary);";
+            title.textContent = task.title;
+
+            const description = document.createElement('div');
+            description.style.cssText = "font-size:0.75em; opacity:0.7;";
+            description.textContent = task.desc;
+            item.append(title, description);
+
+            if (task.date) {
+                const date = document.createElement('div');
+                date.className = 'task-date';
+                date.textContent = task.date;
+                item.appendChild(date);
+            }
+
+            const actions = document.createElement('div');
+            actions.style.cssText = "margin-top:8px; display:flex; gap:5px;";
+            const editButton = document.createElement('button');
+            editButton.type = "button";
+            editButton.textContent = "EDIT";
+            editButton.style.cssText = "font-size:10px; color:var(--text); background:none; border:1px solid var(--contrast); cursor:pointer; padding:2px 5px;";
+            editButton.addEventListener("click", () => window.editTask(task.id));
+            const deleteButton = document.createElement('button');
+            deleteButton.type = "button";
+            deleteButton.textContent = "DEL";
+            deleteButton.style.cssText = "font-size:10px; color:var(--primary); background:none; border:1px solid var(--primary); cursor:pointer; padding:2px 5px;";
+            deleteButton.addEventListener("click", () => window.removeTask(task.id));
+            actions.append(editButton, deleteButton);
+            item.appendChild(actions);
             sidebarList.appendChild(item);
         });
     }
 
     if (mainArea) {
-        mainArea.innerHTML = "";
+        mainArea.replaceChildren();
         agendaData.forEach(task => {
             const reminder = document.createElement('div');
             reminder.className = 'reminder-card';
-            reminder.innerHTML = `
-                <span class="reminder-title">${task.title}</span>
-                <span class="reminder-desc-text">${task.desc}</span>
-            `;
+            const title = document.createElement('span');
+            title.className = 'reminder-title';
+            title.textContent = task.title;
+            const description = document.createElement('span');
+            description.className = 'reminder-desc-text';
+            description.textContent = task.desc;
+            reminder.append(title, description);
             mainArea.appendChild(reminder);
         });
     }
@@ -255,44 +396,112 @@ function renderAgenda() {
 function renderSettings() {
     const container = document.getElementById("settings-controls");
     if (!container) return;
-    container.innerHTML = `
-        <div class="settings-section">
-            <div class="settings-section-title">General</div>
-            <div class="settings-row">
-                <button onclick="addSection()" class="settings-btn">+ CREATE NEW SECTION</button>
-                <button onclick="exportConfig()" class="settings-btn secondary">⬇ EXPORT JSON</button>
-                <button onclick="document.getElementById('file-import').click()" class="settings-btn secondary">⬆ IMPORT JSON</button>
-                <input type="file" id="file-import" class="settings-input file-input" onchange="importConfig(event)">
-            </div>
-        </div>
-    `;
-    for (const key in userData) {
-        const section = userData[key];
+    container.replaceChildren();
+
+    const general = document.createElement("div");
+    general.className = "settings-section";
+    const generalTitle = document.createElement("div");
+    generalTitle.className = "settings-section-title";
+    generalTitle.textContent = "General";
+    const generalRow = document.createElement("div");
+    generalRow.className = "settings-row";
+
+    const createSectionButton = document.createElement("button");
+    createSectionButton.type = "button";
+    createSectionButton.className = "settings-btn";
+    createSectionButton.textContent = "+ CREATE NEW SECTION";
+    createSectionButton.addEventListener("click", window.addSection);
+    const exportButton = document.createElement("button");
+    exportButton.type = "button";
+    exportButton.className = "settings-btn secondary";
+    exportButton.textContent = "⬇ EXPORT JSON";
+    exportButton.addEventListener("click", window.exportConfig);
+    const importButton = document.createElement("button");
+    importButton.type = "button";
+    importButton.className = "settings-btn secondary";
+    importButton.textContent = "⬆ IMPORT JSON";
+    const importInput = document.createElement("input");
+    importInput.type = "file";
+    importInput.id = "file-import";
+    importInput.className = "settings-input file-input";
+    importInput.addEventListener("change", window.importConfig);
+    importButton.addEventListener("click", () => importInput.click());
+    generalRow.append(createSectionButton, exportButton, importButton, importInput);
+    general.append(generalTitle, generalRow);
+    container.appendChild(general);
+
+    for (const [key, section] of Object.entries(userData)) {
         const div = document.createElement("div");
         div.className = "settings-section";
-        div.innerHTML = `
-            <div class="settings-row" style="margin-bottom: 12px;">
-                <input type="text" id="edit-section-title-${key}" value="${section.title}" oninput="updateSectionTitle('${key}')" class="settings-input" style="flex-grow: 1; font-weight: bold; color: var(--primary); border-color: var(--primary);">
-                <button onclick="addLinkToSection('${key}')" class="settings-btn">+ LINK</button>
-                <button onclick="removeSection('${key}')" class="settings-btn danger">DEL SEC</button>
-            </div>
-        `;
+        const sectionRow = document.createElement("div");
+        sectionRow.className = "settings-row";
+        sectionRow.style.marginBottom = "12px";
+        const titleInput = document.createElement("input");
+        titleInput.type = "text";
+        titleInput.id = `edit-section-title-${key}`;
+        titleInput.value = section.title;
+        titleInput.className = "settings-input";
+        titleInput.style.cssText = "flex-grow:1; font-weight:bold; color:var(--primary); border-color:var(--primary);";
+        titleInput.addEventListener("input", () => window.updateSectionTitle(key));
+        const addLinkButton = document.createElement("button");
+        addLinkButton.type = "button";
+        addLinkButton.className = "settings-btn";
+        addLinkButton.textContent = "+ LINK";
+        addLinkButton.addEventListener("click", () => window.addLinkToSection(key));
+        const removeSectionButton = document.createElement("button");
+        removeSectionButton.type = "button";
+        removeSectionButton.className = "settings-btn danger";
+        removeSectionButton.textContent = "DEL SEC";
+        removeSectionButton.addEventListener("click", () => window.removeSection(key));
+        sectionRow.append(titleInput, addLinkButton, removeSectionButton);
+        div.appendChild(sectionRow);
+
         section.links.forEach((link, idx) => {
             const row = document.createElement("div");
             row.className = "settings-row";
-            // Truncar el valor de imagen si es base64 para no saturar el input
             const isBase64 = link.img && link.img.startsWith("data:image/");
             const displayImg = isBase64 ? "data:image/... (uploaded)" : (link.img || "");
-            row.innerHTML = `
-                <input type="text" id="edit-name-${key}-${idx}" value="${link.name}" placeholder="Name" oninput="updateLink('${key}', ${idx})" class="settings-input" style="flex: 2;">
-                <input type="text" id="edit-url-${key}-${idx}" value="${link.url}" placeholder="URL" oninput="updateLink('${key}', ${idx})" class="settings-input" style="flex: 3;">
-                <input type="text" id="edit-img-${key}-${idx}" value="${displayImg}" placeholder="Icon path" oninput="updateLink('${key}', ${idx})" class="settings-input" style="flex: 2;">
-                <label class="settings-upload-label">
-                    📁 Upload
-                    <input type="file" accept="image/*" onchange="uploadLinkImage('${key}', ${idx}, event)" class="settings-input file-input">
-                </label>
-                <button onclick="removeLinkFromSection('${key}', ${idx})" class="settings-remove-btn">×</button>
-            `;
+            const nameInput = document.createElement("input");
+            nameInput.type = "text";
+            nameInput.id = `edit-name-${key}-${idx}`;
+            nameInput.value = link.name;
+            nameInput.placeholder = "Name";
+            nameInput.className = "settings-input";
+            nameInput.style.flex = "2";
+            nameInput.addEventListener("input", () => window.updateLink(key, idx));
+            const urlInput = document.createElement("input");
+            urlInput.type = "text";
+            urlInput.id = `edit-url-${key}-${idx}`;
+            urlInput.value = link.url;
+            urlInput.placeholder = "URL";
+            urlInput.className = "settings-input";
+            urlInput.style.flex = "3";
+            urlInput.addEventListener("input", () => window.updateLink(key, idx));
+            const imageInput = document.createElement("input");
+            imageInput.type = "text";
+            imageInput.id = `edit-img-${key}-${idx}`;
+            imageInput.value = displayImg;
+            imageInput.placeholder = "Icon path";
+            imageInput.className = "settings-input";
+            imageInput.style.flex = "2";
+            imageInput.addEventListener("input", () => window.updateLink(key, idx));
+
+            const uploadLabel = document.createElement("label");
+            uploadLabel.className = "settings-upload-label";
+            uploadLabel.appendChild(document.createTextNode("📁 Upload "));
+            const uploadInput = document.createElement("input");
+            uploadInput.type = "file";
+            uploadInput.accept = "image/*";
+            uploadInput.className = "settings-input file-input";
+            uploadInput.addEventListener("change", event => window.uploadLinkImage(key, idx, event));
+            uploadLabel.appendChild(uploadInput);
+
+            const removeLinkButton = document.createElement("button");
+            removeLinkButton.type = "button";
+            removeLinkButton.className = "settings-remove-btn";
+            removeLinkButton.textContent = "×";
+            removeLinkButton.addEventListener("click", () => window.removeLinkFromSection(key, idx));
+            row.append(nameInput, urlInput, imageInput, uploadLabel, removeLinkButton);
             div.appendChild(row);
         });
         container.appendChild(div);
@@ -302,20 +511,42 @@ function renderSettings() {
 function renderLinks() {
     const mainContainer = document.querySelector(".links-block");
     if (!mainContainer) return;
-    mainContainer.innerHTML = "";
-    for (const key in userData) {
-        const section = userData[key];
+    mainContainer.replaceChildren();
+    for (const section of Object.values(userData)) {
         const sectionElement = document.createElement("section");
         sectionElement.className = "link-section";
-        sectionElement.innerHTML = `
-            <p class="link-section-name">${section.title}</p>
-            <div class="link-section__grid">
-                ${section.links.map(link => link.url ? `
-                    <a href="${link.url}" target="_blank" class="page-link" title="${link.name}">
-                        ${link.img ? `<img src="${link.img}" alt="${link.name}" class="link-img">` : `<span class="link-icon-placeholder">${(link.name || "???").substring(0, 3).toUpperCase()}</span>`}
-                    </a>` : '').join('')}
-            </div>
-        `;
+        const sectionTitle = document.createElement("p");
+        sectionTitle.className = "link-section-name";
+        sectionTitle.textContent = section.title;
+        const grid = document.createElement("div");
+        grid.className = "link-section__grid";
+        for (const link of section.links) {
+            const href = safeLinkURL(link.url);
+            if (!href) continue;
+
+            const anchor = document.createElement("a");
+            anchor.href = href;
+            anchor.target = "_blank";
+            anchor.rel = "noopener noreferrer";
+            anchor.className = "page-link";
+            anchor.title = link.name;
+
+            const imageSource = safeImageURL(link.img);
+            if (imageSource) {
+                const image = document.createElement("img");
+                image.src = imageSource;
+                image.alt = link.name;
+                image.className = "link-img";
+                anchor.appendChild(image);
+            } else {
+                const placeholder = document.createElement("span");
+                placeholder.className = "link-icon-placeholder";
+                placeholder.textContent = (link.name || "???").substring(0, 3).toUpperCase();
+                anchor.appendChild(placeholder);
+            }
+            grid.appendChild(anchor);
+        }
+        sectionElement.append(sectionTitle, grid);
         mainContainer.appendChild(sectionElement);
     }
     setupHoverEffect();
