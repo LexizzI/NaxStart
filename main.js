@@ -1,9 +1,9 @@
 "use strict";
 
 const defaultData = {
-    work: { title: "Work", links: [{ name: "Mail", url: "https://mail.google.com", img: "img/mail.png" }, { name: "GitHub", url: "https://github.com", img: "img/github.png" }] },
-    social: { title: "Social", links: [{ name: "Youtube", url: "https://youtube.com", img: "img/youtube.png" }] },
-    streaming: { title: "Streaming", links: [{ name: "Netflix", url: "https://netflix.com", img: "img/netflix.png" }] }
+    work: { title: "Work", links: [{ name: "Mail", url: "https://mail.google.com" }, { name: "GitHub", url: "https://github.com" }] },
+    social: { title: "Social", links: [{ name: "Youtube", url: "https://youtube.com" }] },
+    streaming: { title: "Streaming", links: [{ name: "Netflix", url: "https://netflix.com" }] }
 };
 
 const quotes = [
@@ -75,11 +75,10 @@ function normalizeUserData(value) {
             links: section.links.map(link => {
                 if (!isRecord(link) ||
                     typeof link.name !== "string" || link.name.length > 200 ||
-                    typeof link.url !== "string" || link.url.length > 2048 ||
-                    typeof link.img !== "string" || link.img.length > 5_000_000) {
+                    typeof link.url !== "string" || link.url.length > 2048) {
                     throw new Error("Configuration contains an invalid link.");
                 }
-                return { name: link.name, url: link.url, img: link.img };
+                return { name: link.name, url: link.url };
             })
         };
     }
@@ -139,19 +138,6 @@ function safeLinkURL(value) {
     }
 }
 
-function safeImageURL(value) {
-    if (typeof value !== "string" || !value.trim()) return "";
-    const source = value.trim();
-    if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(source)) return source;
-    try {
-        const url = new URL(source, window.location.href);
-        return (url.protocol === "http:" || url.protocol === "https:") &&
-            url.origin === window.location.origin ? url.href : "";
-    } catch {
-        return "";
-    }
-}
-
 function apply_theme(theme) {
     const root = document.documentElement;
     root.style.setProperty("--background", theme.background);
@@ -165,32 +151,9 @@ function apply_theme(theme) {
 window.updateLink = function(sectionKey, index) {
     const nameVal = document.getElementById(`edit-name-${sectionKey}-${index}`).value;
     const urlVal = document.getElementById(`edit-url-${sectionKey}-${index}`).value;
-    const imgInput = document.getElementById(`edit-img-${sectionKey}-${index}`);
-    const imgVal = imgInput.value;
-    // Si el input de imagen contiene el placeholder de imagen subida, mantener la imagen actual
-    const currentImg = userData[sectionKey].links[index].img;
-    const finalImg = (imgVal === "data:image/... (uploaded)" && currentImg.startsWith("data:image/")) ? currentImg : imgVal;
-    userData[sectionKey].links[index] = { name: nameVal, url: urlVal, img: finalImg };
+    userData[sectionKey].links[index] = { name: nameVal, url: urlVal };
     localStorage.setItem("naxstart_data", JSON.stringify(userData));
     renderLinks();
-};
-
-window.uploadLinkImage = function(sectionKey, index, event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    // Aceptar cualquier tipo de imagen
-    if (!file.type.startsWith('image/') && !file.name.match(/\.(png|jpe?g|gif|webp|bmp|svg)$/i)) {
-        alert("Please select an image file.");
-        return;
-    }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        userData[sectionKey].links[index].img = e.target.result;
-        localStorage.setItem("naxstart_data", JSON.stringify(userData));
-        renderLinks();
-        renderSettings();
-    };
-    reader.readAsDataURL(file);
 };
 
 window.addLinkToSection = function(sectionKey) {
@@ -199,7 +162,7 @@ window.addLinkToSection = function(sectionKey) {
         return;
     }
     // Crear link vacío para editar directamente en la lista
-    userData[sectionKey].links.push({ name: "", url: "", img: "" });
+    userData[sectionKey].links.push({ name: "", url: "" });
     localStorage.setItem("naxstart_data", JSON.stringify(userData));
     renderSettings();
     renderLinks();
@@ -224,7 +187,7 @@ window.addSection = function() {
     const sectionName = prompt("New Section Title:");
     if (!sectionName) return;
     const key = sectionName.toLowerCase().replace(/\s+/g, '_') + Date.now();
-    userData[key] = { title: sectionName, links: [{ name: "", url: "", img: "" }] };
+    userData[key] = { title: sectionName, links: [{ name: "", url: "" }] };
     localStorage.setItem("naxstart_data", JSON.stringify(userData));
     renderLinks();
     renderSettings();
@@ -459,8 +422,6 @@ function renderSettings() {
         section.links.forEach((link, idx) => {
             const row = document.createElement("div");
             row.className = "settings-row";
-            const isBase64 = link.img && link.img.startsWith("data:image/");
-            const displayImg = isBase64 ? "data:image/... (uploaded)" : (link.img || "");
             const nameInput = document.createElement("input");
             nameInput.type = "text";
             nameInput.id = `edit-name-${key}-${idx}`;
@@ -477,31 +438,13 @@ function renderSettings() {
             urlInput.className = "settings-input";
             urlInput.style.flex = "3";
             urlInput.addEventListener("input", () => window.updateLink(key, idx));
-            const imageInput = document.createElement("input");
-            imageInput.type = "text";
-            imageInput.id = `edit-img-${key}-${idx}`;
-            imageInput.value = displayImg;
-            imageInput.placeholder = "Icon path";
-            imageInput.className = "settings-input";
-            imageInput.style.flex = "2";
-            imageInput.addEventListener("input", () => window.updateLink(key, idx));
-
-            const uploadLabel = document.createElement("label");
-            uploadLabel.className = "settings-upload-label";
-            uploadLabel.appendChild(document.createTextNode("📁 Upload "));
-            const uploadInput = document.createElement("input");
-            uploadInput.type = "file";
-            uploadInput.accept = "image/*";
-            uploadInput.className = "settings-input file-input";
-            uploadInput.addEventListener("change", event => window.uploadLinkImage(key, idx, event));
-            uploadLabel.appendChild(uploadInput);
 
             const removeLinkButton = document.createElement("button");
             removeLinkButton.type = "button";
             removeLinkButton.className = "settings-remove-btn";
             removeLinkButton.textContent = "×";
             removeLinkButton.addEventListener("click", () => window.removeLinkFromSection(key, idx));
-            row.append(nameInput, urlInput, imageInput, uploadLabel, removeLinkButton);
+            row.append(nameInput, urlInput, removeLinkButton);
             div.appendChild(row);
         });
         container.appendChild(div);
@@ -531,19 +474,10 @@ function renderLinks() {
             anchor.className = "page-link";
             anchor.title = link.name;
 
-            const imageSource = safeImageURL(link.img);
-            if (imageSource) {
-                const image = document.createElement("img");
-                image.src = imageSource;
-                image.alt = link.name;
-                image.className = "link-img";
-                anchor.appendChild(image);
-            } else {
-                const placeholder = document.createElement("span");
-                placeholder.className = "link-icon-placeholder";
-                placeholder.textContent = (link.name || "???").substring(0, 3).toUpperCase();
-                anchor.appendChild(placeholder);
-            }
+            const placeholder = document.createElement("span");
+            placeholder.className = "link-icon-placeholder";
+            placeholder.textContent = (link.name || "???").substring(0, 3).toUpperCase();
+            anchor.appendChild(placeholder);
             grid.appendChild(anchor);
         }
         sectionElement.append(sectionTitle, grid);

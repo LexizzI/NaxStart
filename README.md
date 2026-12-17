@@ -1,64 +1,47 @@
-
 # NaxStart
 
-NaxStart is a minimalist startpage focused on privacy and customization through local configuration.
+A customizable start page for your browser. Keep your favorite links, themes, tasks, and reminders together in one simple dashboard.
 
-## Core Features
+**[Open the live page](https://lexizzi.github.io/NaxStart/homepage.html)**
 
-* **Link Management**: Organization of bookmarks by sections with a strict 8-link limit per block to maintain visual clarity.
-* **Agenda & Reminders (New)**: Integrated task management system that displays active reminders directly on your dashboard.
-* **Privacy**: Data is stored exclusively in LocalStorage. No database or external server connection required.
-* **Real-time Customization**: Integrated settings interface to modify titles, URLs, and icons instantly.
-* **Portability**: Built-in functions to export and import the entire configuration as a JSON file.
-* **Dynamic Quotes**: Random quote system featuring video game and technical philosophy themes.
-## Included Themes
+## Features
 
-The system features color palettes based on popular development environments and operating systems:
+- Organize bookmarks into custom sections, with up to 8 links per section.
+- Choose from 30+ built-in color themes.
+- Add icons by uploading an image or providing an image path.
+- Keep tasks, dates, and reminders in the built-in agenda.
+- Export and import your bookmark configuration as JSON.
+- See a new quote each time you open the page.
+- Use the settings panel on desktop or mobile.
 
-### Linux Distributions
-* Ubuntu
-* Arch Linux
-* Kali Linux
-* Manjaro
-* Fedora
+## Get started
 
-### Color Schemes (Dev)
-* NaxStart (Default)
-* Dracula
-* Nord
-* Gruvbox
-* Tokyo Night
-* Rosé Pine
-* Catppuccin
-* Everforest
-* Solarized Dark
+### Use the hosted page
 
-### Gaming Aesthetics
-* Cyberpunk 2077
-* Fallout (Vault-Tec)
-* DOOM Eternal
-* Master Chief (Halo)
-* Aperture Science (Portal)
+Open the [NaxStart live page](https://lexizzi.github.io/NaxStart/homepage.html). To make it your browser's home page or new-tab page, add that URL in your browser settings. Some browsers require an extension to customize the new-tab page.
 
-## Keyboard Shortcuts
+### Run it locally
 
-* **S**: Open or close the settings panel to configure content and visual themes.
+1. Download or clone this repository.
+2. Open `homepage.html` in a browser. If your browser restricts local files, serve the repository with a local web server and open `homepage.html` there.
+3. Press **S** or open the settings control to customize sections and links.
+4. Open **Agenda** to add tasks and reminders.
 
-## Installation and Usage
+## Customize your page
 
-1. Download the repository files.
-2. Open `index.html` in any web browser.
-3. Use the settings panel (Press **S**) to add sections and links.
-4. Access the **Agenda** trigger to manage your daily tasks and reminders.
-5. Recommended for use with "Custom New Tab" extensions to set NaxStart as the default homepage.
+- **Sections and links:** Open settings to create sections, edit titles and URLs, add or remove links, and upload icons.
+- **Themes:** Use the theme selector to change the dashboard's appearance.
+- **Agenda:** Add a title, optional details, and a date. Tasks are saved in your browser.
+- **Backups:** Use **Export JSON** in settings to download your link configuration. Use **Import JSON** to restore a configuration.
 
-### Or:
+## Privacy
 
-You can use this link: https://lexizzi.github.io/NaxStart/homepage.html
+NaxStart has no account or application backend. Your bookmarks, theme choice, and agenda are stored in your browser's local storage; they are not synced between devices. The page loads its Ubuntu font from Google Fonts, which means your browser contacts Google to retrieve that font. Your chosen links may, of course, take you to third-party websites.
 
-1. Copy that link
-2. Go to settings in you browser
-3. Add it as a home page
+## Built with
+
+HTML, CSS, and vanilla JavaScript. No build step or package installation is required.
 
 ---
-Made with ❤️ by **Lexizz & Contributors**
+
+Made with ❤️ by Lexizz & contributors.

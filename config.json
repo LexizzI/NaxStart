@@ -3,30 +3,30 @@
         "title": "Work",
         "icon": "icons/work.svg",
         "links": [
-            { "name": "", "url": "", "img": "" },
-            { "name": "", "url": "", "img": "" },
-            { "name": "", "url": "", "img": "" },
-            { "name": "", "url": "", "img": "" }
+            { "name": "", "url": "" },
+            { "name": "", "url": "" },
+            { "name": "", "url": "" },
+            { "name": "", "url": "" }
         ]
     },
     "social": {
         "title": "Social",
         "icon": "icons/social.svg",
         "links": [
-            { "name": "", "url": "", "img": "" },
-            { "name": "", "url": "", "img": "" },
-            { "name": "", "url": "", "img": "" },
-            { "name": "", "url": "", "img": "" }
+            { "name": "", "url": "" },
+            { "name": "", "url": "" },
+            { "name": "", "url": "" },
+            { "name": "", "url": "" }
         ]
     },
     "streaming": {
         "title": "Streaming",
         "icon": "icons/tvshow.svg",
         "links": [
-            { "name": "", "url": "", "img": "" },
-            { "name": "", "url": "", "img": "" },
-            { "name": "", "url": "", "img": "" },
-            { "name": "", "url": "", "img": "" }
+            { "name": "", "url": "" },
+            { "name": "", "url": "" },
+            { "name": "", "url": "" },
+            { "name": "", "url": "" }
         ]
     }
 }
