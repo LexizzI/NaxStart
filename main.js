@@ -1,9 +1,9 @@
 "use strict";
 
 const defaultData = {
-    work: { title: "Work", links: [{ name: "Mail", url: "https://mail.google.com" }, { name: "GitHub", url: "https://github.com" }] },
-    social: { title: "Social", links: [{ name: "Youtube", url: "https://youtube.com" }] },
-    streaming: { title: "Streaming", links: [{ name: "Netflix", url: "https://netflix.com" }] }
+    work: { title: "Work", links: [{ name: "Mail", url: "https://mail.google.com", img: "img/mail.png" }, { name: "GitHub", url: "https://github.com", img: "img/github.png" }] },
+    social: { title: "Social", links: [{ name: "Youtube", url: "https://youtube.com", img: "img/youtube.png" }] },
+    streaming: { title: "Streaming", links: [{ name: "Netflix", url: "https://netflix.com", img: "img/netflix.png" }] }
 };
 
 const quotes = [
@@ -73,17 +73,18 @@ function normalizeUserData(value) {
         normalized[key] = {
             title: section.title,
             links: section.links.map(link => {
-                if (!isRecord(link) ||
-                    typeof link.name !== "string" || link.name.length > 200 ||
-                    typeof link.url !== "string" || link.url.length > 2048 ||
-                    (link.icon !== undefined &&
-                        (typeof link.icon !== "string" || link.icon.length > 700000 ||
-                            !safeIconURL(link.icon)))) {
+                if (!isRecord(link)) {
                     throw new Error("Configuration contains an invalid link.");
                 }
-                return link.icon === undefined
-                    ? { name: link.name, url: link.url }
-                    : { name: link.name, url: link.url, icon: link.icon };
+                const image = link.img === undefined ? link.icon : link.img;
+                if (typeof link.name !== "string" || link.name.length > 200 ||
+                    typeof link.url !== "string" || link.url.length > 2048 ||
+                    (image !== undefined &&
+                        (typeof image !== "string" || image.length > 5000000 ||
+                            (image !== "" && !safeImageURL(image))))) {
+                    throw new Error("Configuration contains an invalid link.");
+                }
+                return { name: link.name, url: link.url, img: image || "" };
             })
         };
     }
@@ -143,13 +144,12 @@ function safeLinkURL(value) {
     }
 }
 
-function safeIconURL(value) {
+function safeImageURL(value) {
     if (typeof value !== "string" || !value.trim()) return "";
-    if (/^data:image\/(?:png|jpeg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value)) {
-        return value;
-    }
+    const source = value.trim();
+    if (/^data:image\/[a-z0-9.+-]+;base64,/i.test(source)) return source;
     try {
-        const url = new URL(value, window.location.href);
+        const url = new URL(source, window.location.href);
         return url.protocol === "http:" || url.protocol === "https:" ||
             (url.protocol === "file:" && window.location.protocol === "file:")
             ? url.href
@@ -172,57 +172,55 @@ function apply_theme(theme) {
 window.updateLink = function(sectionKey, index) {
     const nameVal = document.getElementById(`edit-name-${sectionKey}-${index}`).value;
     const urlVal = document.getElementById(`edit-url-${sectionKey}-${index}`).value;
-    const icon = userData[sectionKey].links[index].icon;
-    userData[sectionKey].links[index] = {
-        name: nameVal,
-        url: urlVal,
-        ...(icon ? { icon } : {})
-    };
+    const imageInput = document.getElementById(`edit-img-${sectionKey}-${index}`);
+    const currentImage = userData[sectionKey].links[index].img || "";
+    const imageValue = imageInput.value;
+    const image = imageValue === "data:image/... (uploaded)" && currentImage.startsWith("data:image/")
+        ? currentImage
+        : imageValue;
+    userData[sectionKey].links[index] = { name: nameVal, url: urlVal, img: image };
     localStorage.setItem("naxstart_data", JSON.stringify(userData));
     renderLinks();
 };
 
-window.updateLinkIcon = function(sectionKey, index, event) {
+window.uploadLinkImage = function(sectionKey, index, event) {
     const input = event.target;
     const file = input.files[0];
     if (!file) return;
 
-    const allowedTypes = [
-        "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
-        "image/x-icon", "image/vnd.microsoft.icon"
-    ];
-    if (!allowedTypes.includes(file.type) || file.size > 512 * 1024) {
-        alert("Choose a PNG, JPEG, GIF, WebP, SVG, or ICO image up to 512 KB.");
+    if (!file.type.startsWith("image/") &&
+        !file.name.match(/\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i)) {
+        alert("Please select an image file.");
         input.value = "";
         return;
     }
 
     const reader = new FileReader();
     reader.onload = () => {
-        if (typeof reader.result !== "string" || !safeIconURL(reader.result)) {
-            alert("Could not use this image file as a link icon.");
+        if (typeof reader.result !== "string" || reader.result.length > 5000000) {
+            alert("Could not use this image file. It may be too large.");
             input.value = "";
             return;
         }
 
         const link = userData[sectionKey].links[index];
-        const previousIcon = link.icon;
-        link.icon = reader.result;
+        const previousImage = link.img;
+        link.img = reader.result;
         try {
             localStorage.setItem("naxstart_data", JSON.stringify(userData));
         } catch (error) {
-            if (previousIcon === undefined) delete link.icon;
-            else link.icon = previousIcon;
-            console.error("Unable to save the uploaded link icon.", error);
-            alert("Could not save this icon. Check available browser storage.");
+            link.img = previousImage;
+            console.error("Unable to save the uploaded link image.", error);
+            alert("Could not save this image. Check available browser storage.");
             input.value = "";
             return;
         }
         input.value = "";
         renderLinks();
+        renderSettings();
     };
     reader.onerror = () => {
-        console.error("Unable to read the uploaded link icon.", reader.error);
+        console.error("Unable to read the uploaded link image.", reader.error);
         alert("Could not read the selected image file.");
         input.value = "";
     };
@@ -235,7 +233,7 @@ window.addLinkToSection = function(sectionKey) {
         return;
     }
     // Crear link vacío para editar directamente en la lista
-    userData[sectionKey].links.push({ name: "", url: "" });
+    userData[sectionKey].links.push({ name: "", url: "", img: "" });
     localStorage.setItem("naxstart_data", JSON.stringify(userData));
     renderSettings();
     renderLinks();
@@ -260,7 +258,7 @@ window.addSection = function() {
     const sectionName = prompt("New Section Title:");
     if (!sectionName) return;
     const key = sectionName.toLowerCase().replace(/\s+/g, '_') + Date.now();
-    userData[key] = { title: sectionName, links: [{ name: "", url: "" }] };
+    userData[key] = { title: sectionName, links: [{ name: "", url: "", img: "" }] };
     localStorage.setItem("naxstart_data", JSON.stringify(userData));
     renderLinks();
     renderSettings();
@@ -512,25 +510,33 @@ function renderSettings() {
             urlInput.style.flex = "3";
             urlInput.addEventListener("input", () => window.updateLink(key, idx));
 
-            const iconInput = document.createElement("input");
-            iconInput.type = "file";
-            iconInput.accept = "image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/x-icon,image/vnd.microsoft.icon";
-            iconInput.className = "settings-input file-input";
-            iconInput.setAttribute("aria-label", `Upload icon for ${link.name || "link"}`);
-            iconInput.addEventListener("change", event => window.updateLinkIcon(key, idx, event));
-            const iconButton = document.createElement("button");
-            iconButton.type = "button";
-            iconButton.className = "settings-btn secondary";
-            iconButton.textContent = "ICON";
-            iconButton.title = link.icon ? "Replace link icon" : "Upload link icon";
-            iconButton.addEventListener("click", () => iconInput.click());
+            const isBase64Image = link.img && link.img.startsWith("data:image/");
+            const imageInput = document.createElement("input");
+            imageInput.type = "text";
+            imageInput.id = `edit-img-${key}-${idx}`;
+            imageInput.value = isBase64Image ? "data:image/... (uploaded)" : (link.img || "");
+            imageInput.placeholder = "Icon path or image URL";
+            imageInput.className = "settings-input";
+            imageInput.style.flex = "2";
+            imageInput.addEventListener("input", () => window.updateLink(key, idx));
+
+            const uploadLabel = document.createElement("label");
+            uploadLabel.className = "settings-upload-label";
+            uploadLabel.appendChild(document.createTextNode("📁 Upload "));
+            const uploadInput = document.createElement("input");
+            uploadInput.type = "file";
+            uploadInput.accept = "image/*";
+            uploadInput.className = "settings-input file-input";
+            uploadInput.setAttribute("aria-label", `Upload icon for ${link.name || "link"}`);
+            uploadInput.addEventListener("change", event => window.uploadLinkImage(key, idx, event));
+            uploadLabel.appendChild(uploadInput);
 
             const removeLinkButton = document.createElement("button");
             removeLinkButton.type = "button";
             removeLinkButton.className = "settings-remove-btn";
             removeLinkButton.textContent = "×";
             removeLinkButton.addEventListener("click", () => window.removeLinkFromSection(key, idx));
-            row.append(nameInput, urlInput, iconButton, iconInput, removeLinkButton);
+            row.append(nameInput, urlInput, imageInput, uploadLabel, removeLinkButton);
             div.appendChild(row);
         });
         container.appendChild(div);
@@ -560,19 +566,19 @@ function renderLinks() {
             anchor.className = "page-link";
             anchor.title = link.name;
 
-            const placeholder = document.createElement("span");
-            placeholder.className = "link-icon-placeholder";
-            const iconSource = safeIconURL(link.icon);
-            if (iconSource) {
-                const icon = document.createElement("img");
-                icon.src = iconSource;
-                icon.alt = "";
-                icon.className = "link-custom-icon";
-                placeholder.appendChild(icon);
+            const imageSource = safeImageURL(link.img);
+            if (imageSource) {
+                const image = document.createElement("img");
+                image.src = imageSource;
+                image.alt = link.name;
+                image.className = "link-img";
+                anchor.appendChild(image);
             } else {
+                const placeholder = document.createElement("span");
+                placeholder.className = "link-icon-placeholder";
                 placeholder.textContent = (link.name || "???").substring(0, 3).toUpperCase();
+                anchor.appendChild(placeholder);
             }
-            anchor.appendChild(placeholder);
             grid.appendChild(anchor);
         }
         sectionElement.append(sectionTitle, grid);

@@ -29,7 +29,7 @@ Open the [NaxStart live page](https://lexizzi.github.io/NaxStart/homepage.html).
 
 ## Customize your page
 
-- **Sections and links:** Open settings to create sections, edit titles and URLs, add or remove links, and upload an icon for each link (PNG, JPEG, GIF, WebP, SVG, or ICO, up to 512 KB).
+- **Sections and links:** Open settings to create sections, edit titles and URLs, add or remove links, and set each link's icon by uploading an image or entering an image path or HTTP/HTTPS URL.
 - **Themes:** Use the theme selector to change the dashboard's appearance.
 - **Agenda:** Add a title, optional details, and a date. Tasks are saved in your browser.
 - **Backups:** Use **Export JSON** in settings to download your link configuration. Use **Import JSON** to restore a configuration.
