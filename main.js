@@ -16,7 +16,20 @@ const quotes = [
     "Praise the Sun!", "The cake is a lie.", "Nothing is true, everything is permitted.", "War... war never changes.",
     "A man chooses, a slave obeys.", "Wake up, Samurai. We have a city to burn.", "Protocol 3: Protect the Pilot.",
     "Hesitation is defeat.", "Hræðsla kømr at óvær, en coratge støðr af várr", "No gods, no masters",
-    "Your focus determines your reality.","It is not the destination that matters. It is the journey.",
+    "Your focus determines your reality.", "It is not the destination that matters. It is the journey.",
+    "Talk is cheap. Show me the code.", "It works on my machine.", "First, solve the problem. Then, write the code.",
+    "Code never lies, comments sometimes do.", "There is no place like 127.0.0.1.", "Keep calm and git push --force.",
+    "Any fool can write code that a computer can understand. Good programmers write code that humans can understand.",
+    "Debugging is like being the detective in a crime movie where you are also the murderer.",
+    "Sudo make me a sandwich.", "Stay hungry, stay foolish, stay updated.",
+    "I can do this all day.", "Whatever it takes.", "I am Iron Man.", "Part of the journey is the end.",
+    "With great power comes great responsibility.", "Don't waste it. Don't waste your life.",
+    "I love you 3000.", "We are Groot.", "Just because something works, doesn't mean it can't be improved.",
+    "Higher, further, faster.", "A thing isn't beautiful because it lasts.",
+    "Do or do not. There is no try.", "Never tell me the odds.", "There is no spoon.", "I know kung fu.",
+    "All we have to decide is what to do with the time that is given us.", "Not all those who wander are lost.",
+    "It's dangerous to go alone! Take this.", "Fear is the mind-killer.",
+    "The night is dark and full of terrors.", "Winter is coming.", "Life finds a way."
 ];
 
 const themes = {
